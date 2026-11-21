@@ -1,27 +1,31 @@
 # 46750 - Assignment 2: An Energy Community as a Flexibility Provider
 
-Starter package for **Group Assignment 2** of *46750 - Optimization in Modern Power Systems* (DTU).
-It contains the input data of every question (in `data/`), the Assignment 1 data loader extended to a
-community and the scenario-generation module of Question 3 (in `src/`), and the instructions below.
-The assignment text (*Assignment 2 - Instructions* in DTU Learn) is the reference for the questions; this
-README documents the data and the code conventions.
+**Group 11** - Francis Koumoulis (s253310), Filippos Panagopoulos (s260285), Evangelos Kastas (s260265), Georgios Avatangelos (s260270)
 
-**Getting your own copy.** Download the package from DTU Learn (or use the template repository, if one is
-announced, with **Use this template -> Create a new repository**). Using the Python code is recommended but
-not required; the input data in `data/` must be used as provided, and the scenarios of Question 3
-must be drawn with the rules of the uncertainty file (the module in `src/` implements them exactly).
+Repository of **Group Assignment 2** of *46750 - Optimization in Modern Power Systems* (DTU). It contains the input data of
+every question (in `data/`), the Assignment 1 data loader extended to a community and the scenario-generation module of
+Question 3 (in `src/`), our models and experiment scripts, and the instructions below.
+The assignment text (*Assignment 2 - Instructions* in DTU Learn) is the reference for the questions; this README documents
+the data, the code conventions and **how to reproduce every number and figure of the report (one command per experiment)**.
 
-**Submitting your code.** As in Assignment 1: attach your complete project code as a single `.zip` to your
-submission in DTU Learn, or give the link to your group's repository on the front page of your report
-(accessible to the graders, not modified after the deadline). The README must let the graders reproduce
-every number and figure of the report with one command per experiment; the scenarios you generate and any
-data you add are part of the code deliverable and must be documented here.
+## Contents
+
+1. [Setup](#1-setup)
+2. [Repository structure](#2-repository-structure)
+3. [How to use the code](#3-how-to-use-the-code)
+4. [Input data](#4-input-data)
+5. [Code conventions](#5-code-conventions)
+6. [Question 1 - reproduction](#6-question-1-models-r-i-c-sensitivity-study-and-settlement)
+7. [Question 2 - reproduction](#7-question-2-posted-prices-dp)
+8. [Question 3 - reproduction](#8-question-3-uncertainty)
+9. [Use of AI tools and repository freeze](#9-use-of-ai-tools-and-repository-freeze)
 
 ## 1. Setup
 
 ### 1.1 Python environment
 
-Use one of the two options (both install the same packages).
+Use one of the two options (both install the same packages: Python 3.11, `gurobipy` >= 11, `numpy`, `pandas`, `matplotlib`).
+`environment.yaml` / `requirements.txt` are the single source of dependencies.
 
 **Option A - pip and venv**
 ```bash
@@ -46,7 +50,8 @@ members' KKT systems with binaries, replicated per scenario. Request the
 free [academic licence](https://www.gurobi.com/academia/academic-program-and-licenses/) with your DTU
 e-mail and activate it with `grbgetkey <your-key>` (on the DTU network or VPN) before you start. Every member's
 problem is a linear program, so the single-level reformulations of Questions 2-3 are mixed-integer linear programs (KKT
-conditions, big-M or SOS1 complementarity, strong-duality linearization of the payments); use a time limit and a MIP gap.
+conditions, big-M or SOS1 complementarity, strong-duality linearization of the payments); we use a time limit and a MIP gap.
+Question 1 consists of linear programs only.
 
 ### 1.3 Check that everything works
 ```bash
@@ -55,15 +60,23 @@ python main.py --members        # ... plus the Assignment 1 summary of every mem
 python main.py --demo           # ... plus the scenario-generation demonstration (Question 3)
 ```
 
+All commands in this README are run **from the repository root**.
+
 ## 2. Repository structure
 
 ```
-main.py                        Entry point: load a community -> summarize (extend with one function per experiment)
+main.py                        Entry point: load a community -> summarize
 src/
   data_loader.py               load_community("base", day="d1") -> CommunityData:
                                  .members     one Assignment 1 InputData per member (same attribute names as in Assignment 1)
                                  .contract    ContractData: cap, penalty, discount, individual caps and shares of model I
   scenario_generation.py       Question 3: independent preference scenarios per member, merged into joint scenarios (numpy only)
+  contract_model.py            OUR CODE (Gurobi): ContractModel(com, mode, beta, alpha, cap, share) with mode "R", "I" or "C"
+  metrics.py                   OUR CODE: community and DSO metrics of a solved model (gain, peak, exceedance, DSO revenue, ...)
+validate.py                    OUR CODE: validation checks V1-V8 of models R, I, C (Question 1)
+q1_base.py                     OUR CODE: Question 1, base case (table, flows, figure)
+q1_sweep.py                    OUR CODE: Question 1, sensitivity study over beta, cap and alpha
+q1_settlement.py               OUR CODE: Question 1, settlement of the community contract (dual prices)
 data/
   appliance_params.json        SHARED catalogue (Assignment 1 format): the loads FL_L1-FL_L4 (linear disutility 0.25-2.0 DKK/kWh), PV_01_S, BAT_01_S
   bus_params.json              SHARED connection point: day-1 prices and the grid tariffs (unchanged from Assignment 1)
@@ -73,15 +86,15 @@ data/
   preference_uncertainty_params.json   Question 3: uncertainty about the members' preference parameters
   community_base_case.png/.svg, setup_R.png/.svg, setup_I.png/.svg   Figures 1-3 of the assignment (reference, individual contracts, community contract; schematic)
   fig_q3_scenarios.png/.svg    Figure 4 of the assignment (how the scenarios of Question 3 are generated)
-results/                       Written by your code (git-ignored)
+results/                       Written by our code (q1/, q2/, q3/ subfolders)
+report/                        LaTeX source of the report (Overleaf project)
 requirements.txt, environment.yaml, .gitignore
 ```
 
-No model code is shipped. Your Assignment 1 code base - the `FlexibleConsumerModel` built on `InputData`,
-your scenario helpers and your plotting - is the natural starting point: every member of the community
-*is* an Assignment 1 consumer, loaded into the same `InputData` class (Section 4). Build the community
-models of the assignment (R, I, C, DP, ...) as one parametrized class with switches rather than as copies,
-and the variations of the base case (Section 4.3) as named configurations.
+Files marked "OUR CODE" are written by the group; everything else is the starter package, unchanged.
+The models R, I and C of Question 1 are **one parametrized class** (`ContractModel`) with a `mode` switch, as the assignment asks.
+Each member is one Assignment 1 consumer loaded into the same `InputData` class (Section 4), and the member constraints are built by a single
+function (`add_member`) that all modes share.
 
 ## 3. How to use the code
 
@@ -116,7 +129,19 @@ sg.set_rule(spec, "profile", None, n_scenarios=10, lo=0.9, hi=1.1, mean=1.0, kap
 sg.set_rule(spec, "cL", "C4", n_scenarios=10, lo=0.6, hi=1.4, mean=1.0, kappa=2.0)       # one member; cL uncertain as a variation
 scaling = sg.draw_scaling_scenarios(spec, seed=1)                 # {quantity: {consumer_id: array of theta}}
 joint = sg.merge_scenarios(app, par, scaling, mode="aligned")     # joint scenarios with .index, .theta, .members
+```
 
+**Our models (Question 1):**
+```python
+from src.data_loader import load_community
+from src.contract_model import ContractModel
+from src.metrics import metrics
+
+com = load_community("base", day="d1")
+res_R = ContractModel(com, mode="R").solve()                         # no contract, members alone
+res_I = ContractModel(com, mode="I").solve()                         # individual contracts
+res_C = ContractModel(com, mode="C", beta=0.75, alpha=10).solve()    # community contract (also returns lam, mu, Pimp, Pexp, e)
+print(metrics(com, res_C, com.contract.capacity_limit_kW, ref=res_R))
 ```
 
 **Conventions.** The hourly resolution makes kW and kWh/h numerically interchangeable, as in Assignment 1.
@@ -134,6 +159,7 @@ All input data lives in `data/`, in the conventions of Assignment 1: every field
 dimensionless fractions of the corresponding maximum, every time series is a list of 24 hourly values (hour 0
 to 23), `null` means "not applicable", and a community file composes its members from the shared catalogue by
 appliance ID. Section 4.1 describes how the members are built; Section 4.2 gives the structure of every file; Section 4.3 says how to build variations of the base case.
+The data files are used **as provided and never edited**.
 
 ### 4.1 The members and the base case
 
@@ -165,6 +191,7 @@ appliance ID. Section 4.1 describes how the members are built; Section 4.2 gives
   `has_pv`) and with or without a battery (`BAT_01_S`: 2 kWh, 0.75 kW charge/discharge, efficiencies 0.95, initial state of
   charge 50 %, end-of-day treatment your choice; `has_battery`). `InputData.archetype` combines slope class and assets:
   `"L1+PV+BAT"`, `"L3+PV"`, `"L4"` (no assets), ...
+  **Our choice for the battery end-of-day treatment: the state of charge at hour 24 equals the initial state of charge (SoC_24 = SoC_0).**
 
 **Base case** (`params_community_base.json`, day `d1`): 16 small members, one per combination of a slope and an asset class;
 the ID carries the slope index and the assets (`C3_PV` = `FL_L3` with a PV system and no battery):
@@ -302,10 +329,62 @@ so that every variant is reproducible from a name and a value, and run your mode
 configurations with outputs saved under `results/`. If you add appliances, communities or scenarios, follow the same
 file structures and document them here (file, fields, units, seeds).
 
-## 5. What is expected of your code
+## 5. Code conventions
 
-As in Assignment 1: keep data loading, model building, solving and plotting separate; document every function you add
-(a short docstring with inputs, outputs and units); make each experiment of the report runnable with a single command
-and save its outputs under `results/`; fix and report the seeds of every scenario set; and commit regularly with
-meaningful messages - the git history is also a record of everyone's contribution. The graders should be able to open
-the code, follow this README, and reproduce every number and figure of the report.
+Data loading (`src/data_loader.py`), model building and solving (`src/contract_model.py`), metrics (`src/metrics.py`),
+experiment scripts (root `*.py`) and plotting are kept separate; every function has a short docstring with inputs, outputs and units;
+each experiment of the report runs with a single command and saves its outputs under `results/`; the seeds of every scenario set are
+fixed and reported (Section 8); and the git history records everyone's contribution.
+
+## 6. Question 1: models R, I, C, sensitivity study and settlement
+
+Question 1 is deterministic: no random numbers and no seeds. All three models are linear programs solved with Gurobi.
+
+**Models** (`src/contract_model.py`, class `ContractModel`, selected by `mode`):
+
+| mode | Model | Description |
+|---|---|---|
+| `"R"` | reference | No contract: every member alone with the full tariffs. |
+| `"I"` | individual contracts | Each member has the discounted tariffs (1 - beta) x tau and its own cap share_i x cap_t; kWh above it pay the discounted tariff plus alpha. |
+| `"C"` | community contract | One meter: balance P_imp - P_exp - sum_i q_i = 0, cap row P_imp - e <= cap, penalty alpha x e. The duals of the balance (lambda_t) and of the cap row (mu_t) give the internal prices and the manager's budget. |
+
+**Base case:** `load_community("base", day="d1")`, beta = 0.75, alpha = 10 DKK/kWh, cap = 9.39 kW (f = 1.3).
+Battery end-of-day rule: SoC_24 = SoC_0.
+
+### Reproduction: one command per experiment
+
+| What | Command | Output in `results/q1/` | Used in the report |
+|---|---|---|---|
+| Validation of R, I and C (checks V1-V8) | `python validate.py` | printed to the terminal | Section 1.2 (validation) |
+| Base case (day d1) | `python q1_base.py` | `base_metrics.csv`, `base_flows.csv`, `base_shift_by_slope.csv`, `fig_q1_base.png` | Section 1.3, Figure 1 |
+| Sensitivity over beta, cap factor f, penalty alpha (and beta x cap) | `python q1_sweep.py` | `sweep_beta.csv`, `sweep_cap.csv`, `sweep_penalty.csv`, `sweep_beta_cap.csv`, `fig_q1_sweep_1d.png`, `fig_q1_sweep_2d.png` | Section 1.4, Figures 2-3 |
+| Settlement of the community contract (dual prices) | `python q1_settlement.py` | `settlement.csv`, `settlement_by_assets.csv`, `settlement_by_slope.csv`, `settlement_summary.csv`, `fig_q1_settlement.png` | Section 1.5, Figure 4 |
+
+Approximate run times on a laptop: validation about 1 min, base case a few seconds, sweep 1-2 min, settlement a few seconds.
+Break-even values (beta, f, alpha) are printed by `q1_sweep.py`.
+
+**Notes**
+- *Alternative optima.* Where members are indifferent between hours, the cost is unique but derived metrics (e.g. the exceedance of R,
+  per-member payments, DSO metrics at small alpha) can differ by a few tenths of a kWh between solvers or versions. Gains and break-evens are exact.
+  The numbers in the report were produced with the Gurobi version of `environment.yaml` (>= 11).
+- *Metrics basis.* Congestion metrics (peak, exceedance, hours above the cap) use the net flow at the connection point; DSO revenue uses the gross
+  metered flows (tariffs plus penalties).
+
+## 7. Question 2: posted prices (DP)
+
+*To be completed when Question 2 is finished.* Planned content: model description (members' problem at posted prices x_t, manager's problem
+with the cap, budget balance and individual rationality, KKT reformulation with SOS1 / big-M), the three-step study (cap only, plus budget balance,
+plus individual rationality), the sensitivity study, and one command per experiment in the same table format as Section 6
+(script, output files in `results/q2/`, figure/table of the report, run time, Gurobi time limit and MIP gap used).
+
+## 8. Question 3: uncertainty
+
+*To be completed when Question 3 is finished.* Planned content: model variants (risk measure, cap treatment), in-sample sizes N = 5 and 10,
+out-of-sample set of 100 scenarios, VSS and EVPI, one command per experiment (outputs in `results/q3/`), and the **list of all seeds** used for the
+scenario sets (in-sample and out-of-sample), with the scenario files documented here (file, fields, units, seed).
+
+## 9. Use of AI tools and repository freeze
+
+- **AI use.** AI assistance (Claude, Anthropic) was used for this assignment; the exact use is disclosed in the AI-use table of the report.
+  All results were produced by running the code in this repository.
+- **Repository freeze.** The repository is not modified after the deadline (Friday 4 December 2026, 23:59). The report refers to this repository.
