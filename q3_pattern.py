@@ -102,7 +102,8 @@ def summarise(df, pre):
             f"{pre}mean_IRviol": df.viol.mean(), f"{pre}mean_nIR": df.nviol.mean()}
 
 
-summary_file, prices_file = OUT / "pattern_summary.csv", OUT / "pattern_prices.csv"
+SUF = "" if SEED_IS == 1 else f"_seedis{SEED_IS}"          # a second in-sample draw is saved under its own names
+summary_file, prices_file = OUT / f"pattern_summary{SUF}.csv", OUT / f"pattern_prices{SUF}.csv"
 rows = pd.read_csv(summary_file).to_dict("records") if summary_file.exists() else []
 prices = pd.read_csv(prices_file, index_col=0).to_dict("list") if prices_file.exists() else {}
 done = {r["model"] for r in rows if pd.notna(r.get("oos_mean_cost"))}          # failed attempts are not "done": they are rerun
@@ -114,7 +115,7 @@ def slug(s): return "".join(c if c.isalnum() else "_" for c in s)
 def record(model, x, N, extra):
     t0 = time.time()
     ev_is, ev_oos = evaluate(IS_ALL[:N], x), evaluate(OOS, x)
-    ev_oos.assign(scenario=range(len(ev_oos))).round(6).to_csv(OUT / f"oos_pat_{slug(model)}.csv", index=False)
+    ev_oos.assign(scenario=range(len(ev_oos))).round(6).to_csv(OUT / f"oos_pat{SUF}_{slug(model)}.csv", index=False)
     row = dict(model=model, N=N, **extra, **summarise(ev_is, "is_"), **summarise(ev_oos, "oos_"), eval_s=time.time() - t0)
     rows[:] = [r for r in rows if r["model"] != model] + [row]
     prices[model] = [float(v) for v in x]
