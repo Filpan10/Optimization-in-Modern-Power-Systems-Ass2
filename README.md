@@ -73,10 +73,26 @@ src/
   scenario_generation.py       Question 3: independent preference scenarios per member, merged into joint scenarios (numpy only)
   contract_model.py            OUR CODE (Gurobi): ContractModel(com, mode, beta, alpha, cap, share) with mode "R", "I" or "C"
   metrics.py                   OUR CODE: community and DSO metrics of a solved model (gain, peak, exceedance, DSO revenue, ...)
+  dp_model.py, pricing.py      OUR CODE: Question 2, pricing problem DP and its variants (KKT/SOS1 MILP, one class DPModel)
+  scenarios.py                 OUR CODE: Question 3, scenario sets (nested in-sample draws, out-of-sample set)
+  sdp_model.py                 OUR CODE: Question 3, stochastic pricing models SDP^x (one class SDPModel)
+  stochastic.py                OUR CODE: Question 3, second stage (optimistic joint LP), evaluation, wait-and-see cost, metrics
 validate.py                    OUR CODE: validation checks V1-V8 of models R, I, C (Question 1)
 q1_base.py                     OUR CODE: Question 1, base case (table, flows, figure)
 q1_sweep.py                    OUR CODE: Question 1, sensitivity study over beta, cap and alpha
 q1_settlement.py               OUR CODE: Question 1, settlement of the community contract (dual prices)
+q2_validate.py                 OUR CODE: Question 2, validation of the MILP and of the variants
+q2_stepA.py, q2_stepB.py       OUR CODE: Question 2, price-taking test at the prices of C, cap-only pricing problem
+q2_variants.py                 OUR CODE: Question 2, three-step study on the base case
+q2_sweep.py                    OUR CODE: Question 2, sensitivity to beta and the cap factor
+q2_figures.py                  OUR CODE: Question 2, figures
+q3_validate.py                 OUR CODE: Question 3, limit-case validation of the SDP models
+q3_diag.py                     OUR CODE: Question 3, consistency of the frozen dispatch in every scenario
+q3_step1.py                    OUR CODE: Question 3, deterministic baselines and their evaluation
+q3_pattern.py                  OUR CODE: Question 3, dispatch-pattern models (N study, kappa and epsilon study)
+q3_full_milp.py                OUR CODE: Question 3, full MILP (model size, gaps)
+q3_members.py                  OUR CODE: Question 3, individual-rationality losses by member
+q3_conditions.py               OUR CODE: Question 3, grid over the penalty and the uncertainty level
 data/
   appliance_params.json        SHARED catalogue (Assignment 1 format): the loads FL_L1-FL_L4 (linear disutility 0.25-2.0 DKK/kWh), PV_01_S, BAT_01_S
   bus_params.json              SHARED connection point: day-1 prices and the grid tariffs (unchanged from Assignment 1)
@@ -86,13 +102,14 @@ data/
   preference_uncertainty_params.json   Question 3: uncertainty about the members' preference parameters
   community_base_case.png/.svg, setup_R.png/.svg, setup_I.png/.svg   Figures 1-3 of the assignment (reference, individual contracts, community contract; schematic)
   fig_q3_scenarios.png/.svg    Figure 4 of the assignment (how the scenarios of Question 3 are generated)
-results/                       Written by our code (q1/, q2/, q3/ subfolders)
+results/                       Written by our code (q1/, q2/, q3/ subfolders: CSV files, figures, logs of the runs reported)
 report/                        LaTeX source of the report (Overleaf project)
 requirements.txt, environment.yaml, .gitignore
 ```
 
 Files marked "OUR CODE" are written by the group; everything else is the starter package, unchanged.
-The models R, I and C of Question 1 are **one parametrized class** (`ContractModel`) with a `mode` switch, as the assignment asks.
+The models R, I and C of Question 1 are **one parametrized class** (`ContractModel`) with a `mode` switch, as the assignment asks;
+the pricing problem and its variants (Question 2) are one class (`DPModel`) and the stochastic pricing models (Question 3) are one class (`SDPModel`).
 Each member is one Assignment 1 consumer loaded into the same `InputData` class (Section 4), and the member constraints are built by a single
 function (`add_member`) that all modes share.
 
@@ -372,16 +389,59 @@ Break-even values (beta, f, alpha) are printed by `q1_sweep.py`.
 
 ## 7. Question 2: posted prices (DP)
 
-*To be completed when Question 2 is finished.* Planned content: model description (members' problem at posted prices x_t, manager's problem
-with the cap, budget balance and individual rationality, KKT reformulation with SOS1 / big-M), the three-step study (cap only, plus budget balance,
-plus individual rationality), the sensitivity study, and one command per experiment in the same table format as Section 6
-(script, output files in `results/q2/`, figure/table of the report, run time, Gurobi time limit and MIP gap used).
+The manager posts one uniform price per hour x_t; every member reacts with its own linear program (follower). The bilevel problem is solved as one
+MILP: KKT conditions of every member, complementarity as SOS1 sets (no big-M), payments linearised by strong duality, optimistic tie-break.
+The variants (budget balance BB, individual rationality IR against R, relaxed IR, per-consumer prices) are switches of one class (`DPModel`, `src/dp_model.py`).
+Battery end-of-day rule as in Question 1 (SoC_24 = SoC_0). Deterministic: no random numbers and no seeds.
+
+### Reproduction: one command per experiment
+
+| What | Command | Output in `results/q2/` | Used in the report |
+|---|---|---|---|
+| Validation of the MILP and of the variants | `python q2_validate.py` | `validation_variants.csv` (and the terminal) | Sections 2.1.4 and 2.2.1, Table 4 |
+| Members as price takers at the internal prices of C; indifference of the members | `python q2_stepA.py` | `stepA_members.csv`, `indifference_member_hours.csv` | Sections 2.1.4 and 2.5 |
+| Cap-only pricing problem (prices and checks) | `python q2_stepB.py` | `stepB_prices.csv`, `stepB_checks.csv` | Section 2.1.4, Table 4, Figure 6 |
+| Three-step study on the base case (cap only, + BB, + BB + IR, per-consumer prices) | `python q2_variants.py` | `variants_summary.csv`, `variants_metrics.csv`, `variants_members.csv` | Section 2.3, Tables 5-7, Figure 5 |
+| Sensitivity to the discount beta and the cap factor f (nine contracts) | `python q2_sweep.py` | `sweep.csv` | Section 2.4, Tables 8-9 |
+| Figures of Question 2 | `python q2_figures.py` | `fig_q2_gains.png`, `fig_q2_prices.png`, `fig_q2_sensitivity.png` | Figures 5, 6, 7 |
+
+Gurobi settings: 300 s per solve stage for the variants and 180 s in the sensitivity study; tolerances as in Appendix A of the report. Where the limit is
+reached, the best solution and bound are reported and the report says that the result is not proven optimal.
 
 ## 8. Question 3: uncertainty
 
-*To be completed when Question 3 is finished.* Planned content: model variants (risk measure, cap treatment), in-sample sizes N = 5 and 10,
-out-of-sample set of 100 scenarios, VSS and EVPI, one command per experiment (outputs in `results/q3/`), and the **list of all seeds** used for the
-scenario sets (in-sample and out-of-sample), with the scenario files documented here (file, fields, units, seed).
+Uncertain quantity: the reference profile of every member, rho_t^theta_i with theta_i ~ Uniform(1-w, 1+w) (base w = 0.2; Beta with kappa = 2, mean 1);
+the daily minimum follows; c_L is not uncertain. Models: SDP^E (expectation), SDP^CVaR (risk on the cost), SDP^CVaR-d (CVaR bound on the budget deficit)
+and SDP^CC (chance constraint on the budget deficit), one class `SDPModel` (`src/sdp_model.py`). Baselines: deterministic prices DP+BB (x^BB) and
+DP cap only (x^cap). Second stage: optimistic joint LP (each member within 1e-6 of its own optimum). The wait-and-see cost and the mean regret of the
+baseline play the role of the EVPI (Table 11).
+The results are produced with the dispatch-pattern method (`fix_dispatch_from`, band 1e-4 on interior variables), which gives feasible prices (an upper bound),
+not the global optimum; the full MILP (600 s) does not converge and is reported as such (Tables 10 and 13).
+
+**Seeds** (all scenario sets are nested and use common random numbers):
+
+| Set | Seed | Size |
+|---|---|---|
+| in-sample, main draw | 1 | N = 2, 3, 5, 7, 10 (the first N scenarios of the draw of 10) |
+| in-sample, second draw | 2 | N = 2, 3, 5, 7, 10 |
+| out-of-sample (every model) | 100 | 100 scenarios |
+
+### Reproduction: one command per experiment
+
+| What | Command | Output in `results/q3/` | Used in the report |
+|---|---|---|---|
+| Limit-case validation of the SDP models | `python q3_validate.py` | printed to the terminal | Section 3.1.5 |
+| Consistency of the frozen dispatch | `python q3_diag.py` | printed to the terminal | Section 3.1.5 |
+| Baselines x^BB and x^cap on the 100 unseen scenarios | `python q3_step1.py` | `step1_prices.csv`, per-scenario CSV files | Section 3.2, Table 11 |
+| N study (seed 1), kappa and epsilon study | `python q3_pattern.py 120` | `pattern_summary.csv`, `pattern_prices.csv`, `oos_pat_*.csv` | Tables 12 and 14 |
+| N study, second in-sample draw (seed 2) | `python q3_pattern.py 120 seed_is=2` | `pattern_summary_seedis2.csv`, `pattern_prices_seedis2.csv`, `oos_pat_seedis2_*.csv` | Tables 12 and 14 |
+| Full MILP: model size, incumbents, bounds, gaps | `python q3_full_milp.py` | `summary.csv`, `prices_models.csv`, `oos_*.csv` | Tables 10 and 13 |
+| IR losses by member on the 100 unseen scenarios | `python q3_members.py > results/q3/q3_members_log.txt 2>&1` | `ir_by_member.csv`, `q3_members_log.txt` | Table 15 |
+| Grid over the penalty alpha and the uncertainty level w | `python q3_conditions.py 1`, then `4`, then `0.25` | `conditions_summary.csv`, `cond_1.txt`, `cond_4.txt`, `cond_025.txt` | Tables 16 and 17 |
+
+The logs of the runs reported (`q3_pattern_log.txt`, `q3_pattern_seed2.txt`, `q3_members_log.txt`, `cond_*.txt`) are in `results/q3/`.
+Run times: each dispatch-pattern model takes 1-11 s (time limit 120 s); `q3_conditions.py` takes several minutes per penalty level and can be resumed;
+`q3_full_milp.py` uses the full 600 s per model.
 
 ## 9. Use of AI tools and repository freeze
 
